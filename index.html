@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Economic Concept Elaboration App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body { background:#f6f7fb; }
+    textarea { min-height: 150px; }
+    .card { background:white; border:1px solid #e5e7eb; border-radius:18px; box-shadow:0 8px 22px rgba(15,23,42,.06); }
+    .pill { border-radius:999px; padding:.25rem .65rem; font-size:.75rem; font-weight:800; }
+    .heat-0 { background:#fee2e2; }
+    .heat-1 { background:#ffedd5; }
+    .heat-2 { background:#fef9c3; }
+    .heat-3 { background:#dcfce7; }
+    .heat-4 { background:#bbf7d0; }
+    .hidden-soft { display:none; }
+  </style>
+</head>
+<body class="text-slate-900">
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <header class="mb-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <h1 class="text-2xl md:text-3xl font-black">Economic Concept Elaboration App</h1>
+          <p class="text-sm text-slate-600">Teacher sets question → Students answer → Firestore captures → AI analyses → Heat map</p>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+          <button id="studentModeBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">Student</button>
+          <button id="teacherModeBtn" class="px-4 py-2 rounded-xl bg-white border font-bold">Teacher</button>
+        </div>
+      </div>
+    </header>
+
+    <section id="setupBox" class="card p-4 mb-5">
+      <h2 class="font-black text-lg mb-2">Firebase Setup</h2>
+      <p class="text-sm text-slate-600 mb-3">Firebase config is public app config. The AI API key is hidden in Vercel environment variables, not typed here.</p>
+      <div class="grid md:grid-cols-3 gap-2">
+        <input id="apiKey" class="border rounded-xl p-2" placeholder="Firebase apiKey" />
+        <input id="authDomain" class="border rounded-xl p-2" placeholder="authDomain" />
+        <input id="projectId" class="border rounded-xl p-2" placeholder="projectId" />
+        <input id="storageBucket" class="border rounded-xl p-2" placeholder="storageBucket" />
+        <input id="messagingSenderId" class="border rounded-xl p-2" placeholder="messagingSenderId" />
+        <input id="appId" class="border rounded-xl p-2" placeholder="appId" />
+      </div>
+      <div class="flex gap-2 mt-3 flex-wrap">
+        <button id="saveFirebaseBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold">Save & Connect</button>
+        <button id="clearFirebaseBtn" class="px-4 py-2 rounded-xl bg-white border font-bold">Clear</button>
+        <span id="firebaseStatus" class="text-sm font-bold self-center text-slate-600">Not connected</span>
+      </div>
+    </section>
+
+    <main id="studentPanel" class="grid lg:grid-cols-3 gap-5">
+      <section class="card p-4 lg:col-span-2">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <h2 class="text-xl font-black">Student Screen</h2>
+          <button id="studentRefreshBtn" class="px-3 py-2 rounded-xl bg-white border font-bold text-sm">Refresh Question</button>
+        </div>
+
+        <div id="activeQuestionBox" class="border rounded-2xl p-4 bg-slate-50 mb-4">
+          <div class="text-xs uppercase tracking-wide text-slate-500 font-black">Current question</div>
+          <h3 id="studentQuestionTitle" class="text-lg font-black mt-1">No active question yet</h3>
+          <p id="studentQuestionText" class="whitespace-pre-wrap text-sm text-slate-700 mt-2">Ask your teacher to activate a lesson question.</p>
+          <div id="studentConceptFocus" class="mt-2 text-xs font-bold text-blue-700"></div>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-3 mb-3">
+          <input id="studentName" class="border rounded-xl p-3" placeholder="Name" />
+          <input id="studentClass" class="border rounded-xl p-3" placeholder="Class" />
+        </div>
+        <textarea id="studentAnswer" class="border rounded-xl p-3 w-full" placeholder="Type your answer here. Elaborate the economics concept clearly, step by step."></textarea>
+        <button id="submitAnswerBtn" class="mt-3 px-5 py-3 rounded-xl bg-slate-900 text-white font-black">Submit Answer</button>
+        <p id="studentMsg" class="mt-3 text-sm font-bold"></p>
+      </section>
+
+      <aside class="card p-4">
+        <h3 class="font-black mb-2">Student Instructions</h3>
+        <ol class="list-decimal ml-5 text-sm space-y-2 text-slate-700">
+          <li>Read the current question set by your teacher.</li>
+          <li>Enter name and class.</li>
+          <li>Type your elaboration.</li>
+          <li>Submit. Your answer is recorded in Firebase.</li>
+        </ol>
+      </aside>
+    </main>
+
+    <main id="teacherPanel" class="hidden-soft">
+      <section id="teacherLogin" class="card p-4 max-w-xl">
+        <h2 class="text-xl font-black mb-3">Teacher Access</h2>
+        <input id="teacherPasscode" type="password" class="border rounded-xl p-3 w-full mb-3" placeholder="Teacher passcode" />
+        <button id="unlockTeacherBtn" class="px-5 py-3 rounded-xl bg-slate-900 text-white font-black">Unlock</button>
+        <p class="text-xs text-slate-500 mt-3">Default passcode: 344565.</p>
+      </section>
+
+      <section id="teacherDashboard" class="hidden-soft space-y-5">
+        <div class="grid lg:grid-cols-3 gap-5">
+          <section class="card p-4 lg:col-span-2">
+            <h2 class="text-xl font-black mb-3">Set Lesson Question</h2>
+            <div class="grid md:grid-cols-2 gap-3 mb-3">
+              <input id="lessonTitle" class="border rounded-xl p-3" placeholder="Lesson title e.g. PED Elaboration" />
+              <input id="conceptFocus" class="border rounded-xl p-3" placeholder="Concept focus e.g. PED, Total Revenue" />
+            </div>
+            <textarea id="lessonQuestion" class="border rounded-xl p-3 w-full mb-3" placeholder="Enter the question students will see"></textarea>
+            <textarea id="modelAnswer" class="border rounded-xl p-3 w-full" placeholder="Paste teacher model answer for AI comparison"></textarea>
+            <button id="saveActivateLessonBtn" class="mt-3 px-5 py-3 rounded-xl bg-blue-600 text-white font-black">Save & Activate This Question</button>
+            <p id="lessonMsg" class="mt-3 text-sm font-bold"></p>
+          </section>
+
+          <section class="card p-4">
+            <h2 class="text-xl font-black mb-3">Change Lesson</h2>
+            <p class="text-sm text-slate-600 mb-3">Choose another saved question for another lesson.</p>
+            <select id="lessonSelect" class="border rounded-xl p-3 w-full mb-3"></select>
+            <button id="activateSelectedLessonBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold w-full">Activate Selected</button>
+            <div class="border rounded-2xl p-3 bg-slate-50 mt-4">
+              <div class="text-xs uppercase tracking-wide text-slate-500 font-black">Active now</div>
+              <div id="teacherActiveLesson" class="font-black mt-1">-</div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card p-4">
+          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-3">
+            <h2 class="text-xl font-black">Teacher Dashboard</h2>
+            <div class="flex gap-2 flex-wrap">
+              <button id="refreshDataBtn" class="px-4 py-2 rounded-xl bg-white border font-bold">Refresh</button>
+              <button id="analyseAllBtn" class="px-4 py-2 rounded-xl bg-purple-600 text-white font-bold">AI Analyse Current Lesson</button>
+              <button id="exportExcelBtn" class="px-4 py-2 rounded-xl bg-green-600 text-white font-bold">Export Excel</button>
+            </div>
+          </div>
+          <p id="teacherMsg" class="text-sm font-bold mb-3"></p>
+          <div class="grid md:grid-cols-4 gap-3 mb-4">
+            <div class="border rounded-xl p-3 bg-slate-50"><div class="text-xs text-slate-500">Current Lesson Submissions</div><div id="countSubmissions" class="text-2xl font-black">0</div></div>
+            <div class="border rounded-xl p-3 bg-slate-50"><div class="text-xs text-slate-500">Analysed</div><div id="countAnalysed" class="text-2xl font-black">0</div></div>
+            <div class="border rounded-xl p-3 bg-slate-50"><div class="text-xs text-slate-500">Class Avg</div><div id="classAvg" class="text-2xl font-black">-</div></div>
+            <div class="border rounded-xl p-3 bg-slate-50"><div class="text-xs text-slate-500">Needs Most Help</div><div id="weakestConcept" class="text-lg font-black">-</div></div>
+          </div>
+        </section>
+
+        <section class="card p-4">
+          <h2 class="text-xl font-black mb-3">Concept Heat Map</h2>
+          <div id="heatMap" class="overflow-auto"></div>
+        </section>
+
+        <section class="card p-4">
+          <h2 class="text-xl font-black mb-3">Student Answers & AI Feedback</h2>
+          <div id="submissionList" class="space-y-3"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
+  import { getFirestore, collection, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, serverTimestamp, query, orderBy, where } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
+
+  const TEACHER_PASSCODE = '344565';
+  let app, db;
+  let lessons = [];
+  let activeLesson = null;
+  let submissions = [];
+
+  const $ = id => document.getElementById(id);
+
+  function showStudent(){ $('studentPanel').classList.remove('hidden-soft'); $('teacherPanel').classList.add('hidden-soft'); $('studentModeBtn').className='px-4 py-2 rounded-xl bg-slate-900 text-white font-bold'; $('teacherModeBtn').className='px-4 py-2 rounded-xl bg-white border font-bold'; }
+  function showTeacher(){ $('studentPanel').classList.add('hidden-soft'); $('teacherPanel').classList.remove('hidden-soft'); $('teacherModeBtn').className='px-4 py-2 rounded-xl bg-slate-900 text-white font-bold'; $('studentModeBtn').className='px-4 py-2 rounded-xl bg-white border font-bold'; }
+
+  $('studentModeBtn').onclick = showStudent;
+  $('teacherModeBtn').onclick = showTeacher;
+
+  function loadFirebaseFields(){
+    const cfg = JSON.parse(localStorage.getItem('econFirebaseConfig') || '{}');
+    ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'].forEach(k => $(k).value = cfg[k] || '');
+  }
+
+  async function connectFirebase(){
+    const cfg = {};
+    ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'].forEach(k => cfg[k] = $(k).value.trim());
+    if(!cfg.apiKey || !cfg.projectId){ $('firebaseStatus').textContent='Missing Firebase config'; return; }
+    localStorage.setItem('econFirebaseConfig', JSON.stringify(cfg));
+    app = initializeApp(cfg);
+    db = getFirestore(app);
+    $('firebaseStatus').textContent = 'Connected to Firestore';
+    $('firebaseStatus').className = 'text-sm font-bold self-center text-green-700';
+    await loadAllData();
+  }
+
+  $('saveFirebaseBtn').onclick = connectFirebase;
+  $('clearFirebaseBtn').onclick = () => { localStorage.removeItem('econFirebaseConfig'); location.reload(); };
+  function requireDb(){ if(!db){ alert('Connect Firebase first.'); return false; } return true; }
+
+  async function loadLessons(){
+    if(!db) return;
+    const snap = await getDocs(query(collection(db,'econConceptLessons'), orderBy('createdAt','desc')));
+    lessons = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+    await loadActiveLesson();
+    fillLessonSelect();
+    renderActiveQuestion();
+  }
+
+  async function loadActiveLesson(){
+    activeLesson = null;
+    const settingsSnap = await getDoc(doc(db,'econConceptSettings','active'));
+    const activeId = settingsSnap.exists() ? settingsSnap.data().lessonId : '';
+    if(activeId){
+      const lessonSnap = await getDoc(doc(db,'econConceptLessons', activeId));
+      if(lessonSnap.exists()) activeLesson = { id: lessonSnap.id, ...lessonSnap.data() };
+    }
+  }
+
+  function fillLessonSelect(){
+    const sel = $('lessonSelect');
+    sel.innerHTML = '<option value="">Select saved lesson</option>';
+    lessons.forEach(l => {
+      const opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = `${l.title || 'Untitled'}${activeLesson?.id === l.id ? ' — ACTIVE' : ''}`;
+      sel.appendChild(opt);
+    });
+  }
+
+  function renderActiveQuestion(){
+    $('studentQuestionTitle').textContent = activeLesson?.title || 'No active question yet';
+    $('studentQuestionText').textContent = activeLesson?.question || 'Ask your teacher to activate a lesson question.';
+    $('studentConceptFocus').textContent = activeLesson?.conceptFocus ? 'Focus: ' + activeLesson.conceptFocus : '';
+    $('teacherActiveLesson').textContent = activeLesson ? activeLesson.title : '-';
+  }
+
+  async function loadSubmissions(){
+    if(!db || !activeLesson){ submissions = []; return; }
+    const q = query(collection(db,'econConceptSubmissions'), where('lessonId','==', activeLesson.id), orderBy('createdAt','desc'));
+    const snap = await getDocs(q);
+    submissions = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+  }
+
+  async function loadAllData(){ await loadLessons(); await loadSubmissions(); renderDashboard(); }
+  $('studentRefreshBtn').onclick = loadAllData;
+  $('refreshDataBtn').onclick = loadAllData;
+
+  $('submitAnswerBtn').onclick = async () => {
+    if(!requireDb()) return;
+    await loadActiveLesson();
+    renderActiveQuestion();
+    if(!activeLesson){ $('studentMsg').textContent='No active question yet.'; return; }
+    const studentName = $('studentName').value.trim();
+    const studentClass = $('studentClass').value.trim();
+    const answer = $('studentAnswer').value.trim();
+    if(!studentName || !studentClass || !answer){ $('studentMsg').textContent='Please enter name, class and answer.'; return; }
+    await addDoc(collection(db,'econConceptSubmissions'), {
+      studentName, studentClass, answer,
+      lessonId: activeLesson.id,
+      lessonTitle: activeLesson.title,
+      question: activeLesson.question,
+      conceptFocus: activeLesson.conceptFocus || '',
+      analysed:false,
+      createdAt: serverTimestamp()
+    });
+    $('studentAnswer').value='';
+    $('studentMsg').textContent='Submitted successfully.';
+    $('studentMsg').className='mt-3 text-sm font-bold text-green-700';
+  };
+
+  $('unlockTeacherBtn').onclick = () => {
+    if($('teacherPasscode').value === TEACHER_PASSCODE){
+      $('teacherLogin').classList.add('hidden-soft');
+      $('teacherDashboard').classList.remove('hidden-soft');
+      loadAllData();
+    } else alert('Wrong passcode');
+  };
+
+  $('saveActivateLessonBtn').onclick = async () => {
+    if(!requireDb()) return;
+    const title = $('lessonTitle').value.trim();
+    const conceptFocus = $('conceptFocus').value.trim();
+    const question = $('lessonQuestion').value.trim();
+    const modelAnswer = $('modelAnswer').value.trim();
+    if(!title || !question || !modelAnswer){ $('lessonMsg').textContent='Add lesson title, question and model answer.'; return; }
+    const ref = await addDoc(collection(db,'econConceptLessons'), { title, conceptFocus, question, modelAnswer, createdAt: serverTimestamp() });
+    await setDoc(doc(db,'econConceptSettings','active'), { lessonId: ref.id, updatedAt: serverTimestamp() });
+    $('lessonTitle').value=''; $('conceptFocus').value=''; $('lessonQuestion').value=''; $('modelAnswer').value='';
+    $('lessonMsg').textContent='Question saved and activated. Students will now see it.';
+    $('lessonMsg').className='mt-3 text-sm font-bold text-green-700';
+    await loadAllData();
+  };
+
+  $('activateSelectedLessonBtn').onclick = async () => {
+    if(!requireDb()) return;
+    const lessonId = $('lessonSelect').value;
+    if(!lessonId){ alert('Select a lesson first.'); return; }
+    await setDoc(doc(db,'econConceptSettings','active'), { lessonId, updatedAt: serverTimestamp() });
+    await loadAllData();
+    $('teacherMsg').textContent='Selected question activated for students.';
+  };
+
+  async function analyseSubmission(sub){
+    if(!activeLesson) throw new Error('No active lesson');
+    const res = await fetch('/api/analyse', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({
+        title: activeLesson.title,
+        conceptFocus: activeLesson.conceptFocus || '',
+        question: activeLesson.question,
+        modelAnswer: activeLesson.modelAnswer,
+        studentAnswer: sub.answer
+      })
+    });
+    if(!res.ok) throw new Error(await res.text());
+    const analysis = await res.json();
+    await updateDoc(doc(db,'econConceptSubmissions',sub.id), { analysed:true, analysis, analysedAt: serverTimestamp() });
+  }
+
+  $('analyseAllBtn').onclick = async () => {
+    if(!requireDb()) return;
+    if(!activeLesson){ $('teacherMsg').textContent='No active lesson.'; return; }
+    const targets = submissions.filter(s => !s.analysed);
+    if(targets.length === 0){ $('teacherMsg').textContent='No unanalysed submissions for current lesson.'; return; }
+    $('teacherMsg').textContent = `Analysing ${targets.length} answer(s) for current lesson...`;
+    for(const sub of targets){
+      try { await analyseSubmission(sub); $('teacherMsg').textContent = `Analysed ${sub.studentName}`; }
+      catch(e){ console.error(e); $('teacherMsg').textContent = `Error analysing ${sub.studentName}: ${e.message}`; break; }
+    }
+    await loadAllData();
+    $('teacherMsg').textContent='AI analysis complete.';
+  };
+
+  function scoreClass(score){ if(score < 1) return 'heat-0'; if(score < 2) return 'heat-1'; if(score < 3) return 'heat-2'; if(score < 3.5) return 'heat-3'; return 'heat-4'; }
+
+  function renderDashboard(){
+    $('countSubmissions').textContent = submissions.length;
+    const analysed = submissions.filter(s => s.analysed && s.analysis);
+    $('countAnalysed').textContent = analysed.length;
+    const avg = analysed.length ? Math.round(analysed.reduce((a,s)=>a+(Number(s.analysis.overallScore)||0),0)/analysed.length) : '-';
+    $('classAvg').textContent = avg === '-' ? '-' : avg + '%';
+
+    const conceptMap = {};
+    analysed.forEach(s => (s.analysis.concepts||[]).forEach(c => {
+      const name = c.name || 'Unnamed concept';
+      if(!conceptMap[name]) conceptMap[name] = [];
+      conceptMap[name].push(Number(c.score||0));
+    }));
+    const conceptRows = Object.entries(conceptMap).map(([name,scores]) => ({ name, avg: scores.reduce((a,b)=>a+b,0)/scores.length, count:scores.length })).sort((a,b)=>a.avg-b.avg);
+    $('weakestConcept').textContent = conceptRows[0]?.name || '-';
+
+    if(conceptRows.length){
+      $('heatMap').innerHTML = `<table class="w-full text-sm border-collapse"><thead><tr class="bg-slate-100"><th class="text-left p-2 border">Concept</th><th class="text-left p-2 border">Avg / 4</th><th class="text-left p-2 border">Students</th><th class="text-left p-2 border">Status</th></tr></thead><tbody>${conceptRows.map(r=>`<tr><td class="p-2 border font-bold">${escapeHtml(r.name)}</td><td class="p-2 border ${scoreClass(r.avg)} font-black">${r.avg.toFixed(2)}</td><td class="p-2 border">${r.count}</td><td class="p-2 border"><span class="pill ${scoreClass(r.avg)}">${r.avg < 2 ? 'Needs help' : r.avg < 3 ? 'Partial' : 'Mostly sound'}</span></td></tr>`).join('')}</tbody></table>`;
+    } else $('heatMap').innerHTML = '<p class="text-sm text-slate-500">No AI analysis yet for the current lesson.</p>';
+
+    $('submissionList').innerHTML = submissions.map(s => renderSubmissionCard(s)).join('') || '<p class="text-sm text-slate-500">No submissions yet for the current lesson.</p>';
+  }
+
+  function renderSubmissionCard(s){
+    const a = s.analysis;
+    return `<div class="border rounded-2xl p-4 bg-slate-50">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+        <div><div class="font-black">${escapeHtml(s.studentName)} <span class="text-slate-500">${escapeHtml(s.studentClass)}</span></div><div class="text-sm text-slate-600">${escapeHtml(s.lessonTitle || '')}</div></div>
+        <span class="pill ${s.analysed ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'}">${s.analysed ? 'Analysed' : 'Pending'}</span>
+      </div>
+      <details class="mt-3"><summary class="font-bold cursor-pointer">Student answer</summary><p class="whitespace-pre-wrap text-sm mt-2">${escapeHtml(s.answer)}</p></details>
+      ${a ? `<div class="mt-3 border-t pt-3"><div class="font-black">Score: ${a.overallScore ?? '-'}%</div><p class="text-sm mt-1">${escapeHtml(a.summaryFeedback || '')}</p><details class="mt-2"><summary class="font-bold cursor-pointer">Concept feedback</summary><div class="mt-2 space-y-2">${(a.concepts||[]).map(c=>`<div class="p-2 rounded-xl ${scoreClass(Number(c.score||0))}"><b>${escapeHtml(c.name)}</b> — ${c.score}/4<br><span class="text-sm">${escapeHtml(c.comment||'')}</span></div>`).join('')}</div></details><details class="mt-2"><summary class="font-bold cursor-pointer">Improved answer</summary><p class="whitespace-pre-wrap text-sm mt-2">${escapeHtml(a.improvedAnswer || '')}</p></details></div>` : ''}
+    </div>`;
+  }
+
+  function escapeHtml(str){ return String(str || '').replace(/[&<>'"]/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[s])); }
+
+  $('exportExcelBtn').onclick = () => {
+    const rows = submissions.map(s => ({
+      Lesson:s.lessonTitle, Name:s.studentName, Class:s.studentClass, Analysed:s.analysed?'Yes':'No',
+      OverallScore:s.analysis?.overallScore ?? '', Feedback:s.analysis?.summaryFeedback ?? '', Answer:s.answer,
+      ImprovedAnswer:s.analysis?.improvedAnswer ?? '', CommonMistakes:(s.analysis?.commonMistakes||[]).join('; '),
+      Concepts:(s.analysis?.concepts||[]).map(c=>`${c.name}: ${c.score}/4 - ${c.comment}`).join('\n')
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Current Lesson');
+    XLSX.writeFile(wb, 'economic_concept_current_lesson.xlsx');
+  };
+
+  loadFirebaseFields();
+  const saved = JSON.parse(localStorage.getItem('econFirebaseConfig') || '{}');
+  if(saved.apiKey && saved.projectId) connectFirebase();
+</script>
+</body>
+</html>
